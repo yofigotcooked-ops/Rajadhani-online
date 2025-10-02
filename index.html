@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Rajadhani Restaurant - Peravoor</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#ff4d4d">
+<style>
+body {
+  font-family: 'Segoe UI', Tahoma, sans-serif;
+  margin:0; padding:20px; background:#fafafa; color:#333;
+}
+header {
+  display:flex; align-items:center; justify-content:center;
+  padding:20px; border-radius:12px;
+  background:linear-gradient(90deg,#ff4d4d,#ff9999);
+  color:white; margin-bottom:20px;
+}
+header h1 { margin:0; font-size:26px; }
+header h1 .restaurant-name { color:#fff200; }
+
+h2 { margin-top:20px; color:#444; }
+.menu { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:20px; }
+.card { background:#fff; border-radius:16px; padding:15px; text-align:center; box-shadow:0 4px 12px rgba(0,0,0,0.08); transition:0.3s; }
+.card:hover { transform:translateY(-5px); box-shadow:0 6px 15px rgba(0,0,0,0.12); }
+.card img { border-radius:12px; width:100%; height:150px; object-fit:cover; }
+.card h3 { margin:10px 0 5px; }
+.card p { margin:5px 0; }
+
+button { margin-top:8px; padding:8px 16px; border-radius:8px; border:none; cursor:pointer; transition:0.2s; font-weight:600; }
+button.add-btn { background:#1e90ff; color:white; }
+button.add-btn.disabled { background:grey; cursor:not-allowed; }
+button.remove-btn { background:#ff4d4d; color:white; }
+
+#cart, #receipt, #adminPanel, #otpSection { margin-top:30px; padding:20px; border:2px solid #ddd; border-radius:12px; background:#fff; box-shadow:0 3px 8px rgba(0,0,0,0.05); }
+input, select { width:100%; margin:6px 0; padding:10px; border:1px solid #ccc; border-radius:6px; font-size:14px; }
+.error-msg { color:red; font-size:0.75em; margin-top:2px; }
+
+#adminPanel { display:none; }
+#placeOrder { background:#28a745; color:white; font-size:16px; }
+#confirmOtpBtn { background:#1e90ff; color:white; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1><span class="restaurant-name">Rajadhani</span> Restaurant - Peravoor</h1>
+</header>
+
+<h2>Food Menu</h2>
+<div class="menu" id="foodMenu"></div>
+
+<h2>Drinks Menu</h2>
+<div class="menu" id="drinksMenu"></div>
+
+<div id="cart">
+<h2>Your Cart</h2>
+<ul id="cartList"></ul>
+<p><strong>Total: ₹<span id="total">0</span></strong></p>
+<input id="name" placeholder="Your Name">
+<div id="nameError" class="error-msg"></div>
+<input id="phone" placeholder="Phone">
+<div id="phoneError" class="error-msg"></div>
+<input id="address" placeholder="Address">
+<div id="addressError" class="error-msg"></div>
+<p><strong>Payment: Cash on Delivery</strong></p>
+<button id="placeOrder">Place Order</button>
+</div>
+
+<div id="otpSection" style="display:none;">
+<h2>Enter OTP</h2>
+<input id="otpInput" placeholder="Enter OTP">
+<button id="confirmOtpBtn">Confirm OTP</button>
+<div id="otpError" class="error-msg"></div>
+</div>
+
+<div id="receipt" style="display:none;">
+<h2>Receipt</h2>
+<ul id="receiptList"></ul>
+<p><strong>Total: ₹<span id="receiptTotal">0</span></strong></p>
+</div>
+
+<div id="adminPanel">
+<h2>Admin Panel</h2>
+<input id="dishName" placeholder="Dish Name">
+<input id="dishDesc" placeholder="Description">
+<input id="dishPrice" type="number" placeholder="Price">
+<input id="dishImage" placeholder="Image URL">
+<select id="dishSizeOption">
+  <option value="none">No Size</option>
+  <option value="size">Size Applicable</option>
+</select>
+<select id="dishCategory">
+  <option value="food">Food</option>
+  <option value="drinks">Drinks</option>
+</select>
+<button id="addDishBtn">Add / Update Item</button>
+<h3>Existing Menu</h3>
+<ul id="adminMenuList"></ul>
+</div>
+
+<script>
+let foodMenu = [
+  {name:"Paneer Butter Masala", desc:"Delicious paneer curry", price:250, image:"https://via.placeholder.com/200", sizeApplicable:true},
+  {name:"Veg Biryani", desc:"Spicy vegetable biryani", price:200, image:"https://via.placeholder.com/200", sizeApplicable:true},
+  {name:"Parotta", desc:"Soft layered flatbread", price:15, image:"https://via.placeholder.com/200", sizeApplicable:false}
+];
+let drinksMenu = [
+  {name:"Mango Juice", desc:"Fresh mango delight", price:80, image:"https://via.placeholder.com/200", sizeApplicable:false},
+  {name:"Lime Juice", desc:"Refreshing lime cooler", price:40, image:"https://via.placeholder.com/200", sizeApplicable:false},
+  {name:"Orange Juice", desc:"Tangy orange drink", price:60, image:"https://via.placeholder.com/200", sizeApplicable:false}
+];
+
+let cart=[], currentOtp=null;
+
+/* Admin access */
+if(new URLSearchParams(window.location.search).get('admin')==='1234'){ document.getElementById('adminPanel').style.display='block'; }
+
+/* Render menus */
+function renderMenu(menuArray, containerId){
+  const container=document.getElementById(containerId);
+  container.innerHTML='';
+  menuArray.forEach((item)=>{
+    const div=document.createElement('div'); div.className='card';
+    let sizeSelect='';
+    if(item.sizeApplicable) sizeSelect=`<select class="size-select">
+      <option value="quarter">Quarter</option>
+      <option value="half">Half</option>
+      <option value="full">Full</option>
+    </select>`;
+    div.innerHTML=`<img src="${item.image}" alt="${item.name}">
+      <h3>${item.name}</h3>
+      <p>${item.desc}</p>
+      <p><strong>₹${item.price}</strong></p>
+      <p>Quantity: <input type="number" min="1" value="1" class="qty-input" style="width:50px"></p>
+      ${sizeSelect}
+      <button class="add-btn">Add</button>`;
+    container.appendChild(div);
+
+    const btn=div.querySelector('button.add-btn');
+    btn.addEventListener('click', ()=>{
+      const qty=parseInt(div.querySelector('.qty-input').value)||1;
+      let size=item.sizeApplicable?div.querySelector('.size-select').value:'none';
+      cart.push({...item, quantity:qty, chosenSize:size});
+      btn.disabled=true; btn.classList.add('disabled');
+      renderCart();
+    });
+  });
+}
+
+function renderAllMenus(){ renderMenu(foodMenu,'foodMenu'); renderMenu(drinksMenu,'drinksMenu'); }
+renderAllMenus();
+
+/* Cart */
+function renderCart(){
+  const list=document.getElementById('cartList'); list.innerHTML=''; let total=0;
+  cart.forEach((i,idx)=>{
+    const li=document.createElement('li');
+    li.innerHTML=`${i.name} ${i.chosenSize!=='none'? '('+i.chosenSize+')':''} x${i.quantity} - ₹${i.price*i.quantity} 
+      <button class="remove-btn" onclick="removeItem(${idx})">Remove</button>`;
+    list.appendChild(li);
+    total+=i.price*i.quantity;
+  });
+  document.getElementById('total').innerText=total;
+}
+
+function removeItem(idx){
+  const removed=cart.splice(idx,1)[0]; renderCart();
+  document.querySelectorAll('.menu .card button').forEach(btn=>{
+    if(btn.parentElement.querySelector('h3').innerText===removed.name){ btn.disabled=false; btn.classList.remove('disabled'); }
+  });
+}
+
+/* Order */
+document.getElementById('placeOrder').addEventListener('click',()=>{
+  const name=document.getElementById('name').value.trim();
+  const phone=document.getElementById('phone').value.trim();
+  const address=document.getElementById('address').value.trim();
+  let valid=true;
+  if(name.length<2){document.getElementById('nameError').innerText="Enter valid name"; valid=false;} else document.getElementById('nameError').innerText="";
+  if(!/^[0-9]{10}$/.test(phone)){document.getElementById('phoneError').innerText="Enter valid 10-digit number"; valid=false;} else document.getElementById('phoneError').innerText="";
+  if(address.length<5){document.getElementById('addressError').innerText="Enter valid address"; valid=false;} else document.getElementById('addressError').innerText="";
+  if(!valid||cart.length===0) return;
+  currentOtp=Math.floor(1000+Math.random()*9000); alert("Your OTP: "+currentOtp);
+  document.getElementById('otpSection').style.display='block';
+});
+
+document.getElementById('confirmOtpBtn').addEventListener('click',()=>{
+  const otp=document.getElementById('otpInput').value.trim();
+  if(otp!==String(currentOtp)){document.getElementById('otpError').innerText="Incorrect OTP"; return;}
+  document.getElementById('otpError').innerText=""; document.getElementById('otpSection').style.display='none';
+  const receipt=document.getElementById('receiptList'); receipt.innerHTML=''; let total=0;
+  cart.forEach(i=>{
+    const li=document.createElement('li');
+    li.innerText=`${i.name} ${i.chosenSize!=='none'? '('+i.chosenSize+')':''} x${i.quantity} - ₹${i.price*i.quantity}`;
+    receipt.appendChild(li); total+=i.price*i.quantity;
+  });
+  document.getElementById('receiptTotal').innerText=total; document.getElementById('receipt').style.display='block';
+  cart=[]; renderCart();
+});
+
+/* Admin add/update */
+document.getElementById('addDishBtn').addEventListener('click',()=>{
+  const name=document.getElementById('dishName').value.trim();
+  const desc=document.getElementById('dishDesc').value.trim();
+  const price=parseInt(document.getElementById('dishPrice').value);
+  const image=document.getElementById('dishImage').value.trim()||"https://via.placeholder.com/200";
+  const sizeOpt=document.getElementById('dishSizeOption').value==="size";
+  const category=document.getElementById('dishCategory').value;
+
+  if(!name||!price) return;
+
+  // check existing
+  let menuArray = category==='food'? foodMenu : drinksMenu;
+  const existingIndex = menuArray.findIndex(i=>i.name===name);
+  if(existingIndex>-1){ menuArray[existingIndex]={name,desc,price,image,sizeApplicable:sizeOpt}; }
+  else { menuArray.push({name,desc,price,image,sizeApplicable:sizeOpt}); }
+
+  renderAllMenus(); renderAdminMenu();
+});
+
+/* Admin menu list display */
+function renderAdminMenu(){
+  const ul=document.getElementById('adminMenuList'); ul.innerHTML='';
+  [...foodMenu,...drinksMenu].forEach(item=>{
+    const li=document.createElement('li');
+    li.innerHTML=`${item.name} - ₹${item.price} <button onclick="editItem('${item.name}')">Edit</button>`;
+    ul.appendChild(li);
+  });
+}
+
+function editItem(name){
+  let item=[...foodMenu,...drinksMenu].find(i=>i.name===name);
+  if(!item) return;
+  document.getElementById('dishName').value=item.name;
+  document.getElementById('dishDesc').value=item.desc;
+  document.getElementById('dishPrice').value=item.price;
+  document.getElementById('dishImage').value=item.image;
+  document.getElementById('dishSizeOption').value=item.sizeApplicable?'size':'none';
+  document.getElementById('dishCategory').value=foodMenu.includes(item)?'food':'drinks';
+}
+
+renderAdminMenu();
+</script>
+
+<script>
+if('serviceWorker' in navigator){
+  navigator.serviceWorker.register('service-worker.js')
+  .then(()=>console.log('SW registered'))
+  .catch(err=>console.log('SW failed',err));
+}
+</script>
+</body>
+</html>
